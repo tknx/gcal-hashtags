@@ -1,0 +1,63 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Demo calendar</title>
+<style>
+  body { margin:0; font: 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:#fff; color:#3c4043; }
+  .top { height:56px; display:flex; align-items:center; padding:0 20px; border-bottom:1px solid #e0e0e0; font-size:20px; color:#3c4043; gap:14px; }
+  .top .demo { font-size:12px; color:#fff; background:#5f6368; border-radius:10px; padding:2px 8px; }
+  .side { position:absolute; left:0; top:57px; width:200px; bottom:0; border-right:1px solid #eee; padding:16px; box-sizing:border-box; color:#5f6368; }
+  .grid { position:absolute; left:200px; top:57px; right:0; bottom:0; }
+  .days { position:absolute; left:50px; right:0; top:0; height:56px; display:grid; grid-template-columns:repeat(7,1fr); border-bottom:1px solid #e0e0e0; }
+  .days div { text-align:center; padding-top:8px; font-size:11px; color:#70757a; } .days b { display:block; font-size:22px; font-weight:400; color:#3c4043; }
+  .allday { position:absolute; left:50px; right:0; top:57px; height:30px; border-bottom:1px solid #e0e0e0; }
+  .body { position:absolute; left:0; right:0; top:88px; bottom:0; }
+  .hour { position:absolute; left:0; right:0; border-top:1px solid #f1f3f4; font-size:10px; color:#70757a; }
+  .hour span { position:absolute; left:6px; top:-7px; background:#fff; }
+  .col { position:absolute; top:0; bottom:0; border-left:1px solid #f1f3f4; }
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+  [data-eventchip] { position:absolute; border-radius:6px; color:#fff; overflow:visible; box-sizing:border-box; }
+  .vis { padding:3px 6px 0 8px; font-size:12px; line-height:15px; }
+  .vis .t { font-weight:500; overflow:hidden; } .vis .m { opacity:.95; }
+  .bar { height:22px; border-radius:4px; display:flex; align-items:center; overflow:hidden; padding:0 8px; }
+  .bar > span { overflow:hidden; white-space:nowrap; display:block; }
+  [role=dialog].pop { position:absolute; left:560px; top:250px; width:430px; background:#fff; border-radius:16px; box-shadow:0 8px 28px rgba(0,0,0,.28); padding:22px 24px; color:#3c4043; z-index:5; }
+  [role=dialog].pop [role=heading] { font-size:22px; line-height:28px; color:#202124; }
+  [role=dialog].pop .row { margin-top:10px; font-size:14px; color:#5f6368; }
+  [role=dialog].quick { position:absolute; left:640px; top:120px; width:420px; background:#fff; border-radius:12px; box-shadow:0 8px 28px rgba(0,0,0,.28); padding:20px; z-index:5; }
+  [role=dialog].quick input { width:100%; font-size:20px; border:none; border-bottom:2px solid #1a73e8; outline:none; padding:6px 2px; }
+</style></head>
+<body>
+<div class="top">Demo Calendar <span class="demo">fictional events · extension demo</span><span style="margin-left:auto;font-size:14px;color:#5f6368">March 2027</span></div>
+<div class="side"><div style="font-weight:600;color:#3c4043;margin-bottom:10px">My calendars</div><div>Family</div><div>Work</div><div>Kids</div></div>
+<div class="grid" id="grid">
+  <div class="days" id="days"></div>
+  <div class="allday" id="allday"></div>
+  <div class="body" id="body"></div>
+</div>
+<script>
+const days=['SUN 7','MON 8','TUE 9','WED 10','THU 11','FRI 12','SAT 13'];
+const D=document.getElementById('days'); days.forEach(d=>{const [a,b]=d.split(' ');D.insertAdjacentHTML('beforeend',`<div>${a}<b>${b}</b></div>`)});
+const body=document.getElementById('body'), grid=document.getElementById('grid');
+const W=()=> (grid.clientWidth-50)/7, H=48, START=8;
+for(let h=START;h<=18;h++) body.insertAdjacentHTML('beforeend',`<div class="hour" style="top:${(h-START)*H}px"><span>${h<=12?h:h-12} ${h<12?'AM':'PM'}</span></div>`);
+for(let c=0;c<7;c++) body.insertAdjacentHTML('beforeend',`<div class="col" style="left:${50+c*W()}px"></div>`);
+let id=0;
+function ev(day,start,end,title,color,loc){ const top=(start-START)*H, h=(end-start)*H-2; const fmt=t=>{const hh=Math.floor(t),mm=Math.round((t-hh)*60);return `${hh>12?hh-12:hh}${mm?':'+String(mm).padStart(2,'0'):''}${hh>=12?'pm':'am'}`};
+  body.insertAdjacentHTML('beforeend',`<div data-eventchip data-eventid="e${++id}" style="top:${top}px;height:${h}px;left:${52+day*W()}px;width:${W()-6}px;background:${color}"><div class="sr">${fmt(start)} to ${fmt(end)}, ${title}, Calendar: Family, ${loc}, </div><div class="vis" aria-hidden="true"><div><div class="t"><span><span>${title}</span></span></div><div class="m">${fmt(start)} – ${fmt(end)}</div><div class="m">${loc}</div></div></div><div data-eventid="e${id}"></div></div>`); }
+function allday(day,span,title,color){ document.getElementById('allday').insertAdjacentHTML('beforeend',`<div data-eventchip data-eventid="a${++id}" style="top:4px;left:${2+day*W()}px;width:${span*W()-6}px"><div role="button" class="bar" style="background:${color}"><span aria-hidden="true"><span>${title}</span></span><span class="sr">All day, ${title}, Calendar: Family</span></div></div>`); }
+allday(1,5,'Spring break #family #travel','#8e24aa');
+ev(0,9,10.5,'Soccer practice #kids #soccer','#0b8043','Riverside Park');
+ev(1,9,10,'Team standup #work','#3f51b5','Room 4B');
+ev(1,15.5,17,'Piano lesson #kids #music','#e67c73','Music school');
+ev(2,11,12,'Dentist #health','#616161','Main St Dental');
+ev(2,13,15,'Project review #work #planning','#3f51b5','Room 2A');
+ev(3,9,10,'Team standup #work','#3f51b5','Room 4B');
+ev(3,16,17.5,'Soccer practice #kids #soccer','#0b8043','Riverside Park');
+ev(4,8,9.5,'Gym #fitness','#f4511e','Downtown gym');
+ev(4,18,19,'Book club #social','#d50000','Library');
+ev(5,12,13,'Lunch with Sam #social','#d50000','Cafe Rio');
+ev(5,15,16.5,'Piano lesson #kids #music','#e67c73','Music school');
+ev(6,10,12,'Farmers market #family','#8e24aa','Town square');
+window.__popup=(title)=>{document.body.insertAdjacentHTML('beforeend',`<div role="dialog" class="pop"><div><span role="heading" aria-level="1">${title}</span></div><div class="row">Wednesday, March 10 · 1:00 – 3:00pm</div><div class="row">Room 2A</div><div class="row">Work calendar</div></div>`)};
+window.__quick=()=>{document.body.insertAdjacentHTML('beforeend',`<div role="dialog" class="quick"><input aria-label="Add title" placeholder="Add title"><div style="margin-top:14px;color:#5f6368;font-size:14px">Thursday, March 11 · 2:00 – 3:00pm</div></div>`)};
+</script>
+</body></html>

@@ -13,6 +13,10 @@ A Chrome extension (Manifest V3) that turns `#hashtags` in Google Calendar event
 
 `Practice #fencing #kids` displays as **Practice** followed by `fencing` and `kids` chips.
 
+![Week view with tag chips](store/shot1-week.png)
+
+*Screenshot: the real extension running on a demo page of fictional events.*
+
 ## Features
 
 - **Tag chips:** hashtags are removed from the displayed title and shown as rounded chips. In week and day view, events about an hour or longer show them in a strip along the bottom of the box. Single-line boxes (short events, all-day bars, month view, the schedule list) show them right after the title. If they wouldn't fit there, they're pinned to the box's right edge instead, so they never get cut off. The event popup shows them on their own line under the title. Works in day, week, month, schedule and search views, and in the event details popup. The stored title is never changed.
