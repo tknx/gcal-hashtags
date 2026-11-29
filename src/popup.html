@@ -1,0 +1,33 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <h1>Calendar hashtags</h1>
+    <p class="sub">Write tags in event titles: <code>Practice #fencing #kids</code></p>
+  </header>
+
+  <form id="add">
+    <input id="newTag" placeholder="Add a tag (e.g. fencing)" autocomplete="off" spellcheck="false">
+    <input id="newColor" type="color" value="#1a73e8" title="Tag color">
+    <button type="submit">Add</button>
+  </form>
+  <p id="err" class="err" hidden></p>
+
+  <ul id="list"></ul>
+  <p id="empty" class="empty" hidden>No tags yet. Open Google Calendar and tags in event titles will show up here.</p>
+
+  <footer>
+    <label>Filter button corner
+      <select id="corner"><option value="left">Bottom left</option><option value="right">Bottom right</option></select>
+    </label>
+    <p>Colors sync across your Chrome profiles. Tags appear here once seen in your calendar.</p>
+  </footer>
+
+  <script src="tags.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
