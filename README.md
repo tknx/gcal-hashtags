@@ -42,7 +42,7 @@ A Chrome extension (Manifest V3) that turns `#hashtags` in Google Calendar event
 
 ## Privacy
 
-The extension makes no network requests and collects nothing. It runs only on `calendar.google.com`, and stores only your tag colors and the tag names it has seen, in your browser's extension storage. See the [privacy policy](https://tknx.github.io/gcal-hashtags/privacy.html).
+The extension makes no network requests and collects nothing. It runs only on `calendar.google.com`, and stores only your tag colors and the tag names it has seen, in your browser's extension storage. See the [privacy policy](PRIVACY.md).
 
 ## How it renders (and why)
 
