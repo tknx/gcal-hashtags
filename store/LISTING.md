@@ -56,7 +56,7 @@ Show #hashtags written in Google Calendar event titles as colored tag chips, and
 
 **Data usage:** No user data is collected. (Leave every data-type checkbox unchecked.) Certify all three statements: not sold to third parties, not used for unrelated purposes, not used for creditworthiness or lending.
 
-**Privacy policy URL:** https://github.com/tknx/gcal-hashtags/blob/main/PRIVACY.md
+**Privacy policy URL:** https://nagpal.com/gcal-hashtags/privacy.html (GitHub Pages copy of PRIVACY.md; the store's checker rejected the github.com blob link)
 
 ## Package
 
