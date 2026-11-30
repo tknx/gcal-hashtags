@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Hashtags for Google Calendar",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Turns #hashtags in Google Calendar event titles into colored tag chips, with per-tag colors, tag filtering and tag views.",
   "permissions": [
     "storage"

@@ -61,6 +61,10 @@ const assert = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 
   assert(fid && svgLabels(ruleFor('data-gct-f', fid)) === 'Fencing,kids', 'footer rule draws Fencing,kids');
   assert(/#ff0000/.test(decodeURIComponent(ruleFor('data-gct-f', fid))), 'custom color in SVG');
   assert($('#vis').hasAttribute('data-gct-fbg') && /background-color: ?rgb\(239, 108, 0\)/.test(css()), 'footer painted in event color');
+  { const fr = decodeURIComponent(ruleFor('data-gct-f', fid));
+    assert(/<rect[^>]*fill="#b65200"/.test(fr) && (fr.match(/<circle/g) || []).length === 2, 'footer: soft pills tinted from the event color, one dot per tag');
+    const br = decodeURIComponent(ruleFor('data-gct-b', $('#h').getAttribute('data-gct-b')));
+    assert(!/<circle/.test(br), 'popup keeps solid chips (no dots)'); }
   assert($('#loc').textContent === 'Gym, Court #B' && $('#timed').firstElementChild.textContent.includes('#Fencing'), 'location + summary untouched');
   // inline
   assert(fv($('#t5')) === 'Practice.' && svgLabels(ruleFor('data-gct-i', $('#t5').getAttribute('data-gct-i'))) === 'swim', 'month timed inline');
@@ -82,6 +86,14 @@ const assert = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 
   assert($('#tagonly').getAttribute('data-gct-tags') === 'fencing' && $('#t7').hasAttribute('data-gct-i'), 'tag-only title stable on next pass');
   assert($('#t8').hasAttribute('data-gct-i') && !$('#svis').hasAttribute('data-gct-f'), 'striped box: inline, no solid footer');
   assert(fv($('#t9')) === 'Visit Apt #2B' && !$('#apt').hasAttribute('data-gct-tags'), 'Apt #2B untouched');
+  // month view: no chips or dots, but titles are still cleaned and tags still filterable
+  { const back = w.location.pathname;
+    w.history.pushState(null, '', '/calendar/u/0/r/month');
+    $('#t5').firstChild.nodeValue = 'Practice #swim.'; await micro();
+    assert(fv($('#t5')) === 'Practice.' && !$('#t5').hasAttribute('data-gct-i') && !$('#t5').hasAttribute('data-gct-e'), 'month view: title cleaned, no chips');
+    w.history.pushState(null, '', back);
+    $('#t5').firstChild.nodeValue = 'Practice #swim.'; await micro();
+    assert($('#t5').hasAttribute('data-gct-i'), 'other views: chips come back'); }
   // Click churn: Google strips foreign elements & rewrites class/style -> nothing of ours to lose
   $('#timed').className = 'selected'; $('#timed').setAttribute('style', 'position:absolute;background-color: rgb(239, 108, 0)');
   await micro();
@@ -162,8 +174,8 @@ const assert = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 
   // long tag is ellipsized to the box width
   const lay = svgLabels(ruleFor('data-gct-f', (() => { $('#timed').firstElementChild.textContent = '5am to 7:30am, Plan #quarter-end-budget-review-session, Calendar: X, '; $('#t1').textContent = 'Plan #quarter-end-budget-review-session'; return null; })()) || '');
   await micro();
-  const lab = svgLabels(ruleFor('data-gct-f', $('#vis').getAttribute('data-gct-f')));
-  assert(lab.endsWith('…') && lab.length < 'quarter-end-budget-review-session'.length, 'long tag ellipsized: ' + lab);
+  const fr2 = decodeURIComponent(ruleFor('data-gct-f', $('#vis').getAttribute('data-gct-f')));
+  assert(svgLabels(fr2) === '' && (fr2.match(/<circle/g) || []).length === 1, 'tag too long for the box: footer shows a dot, not a cut label');
   // tag view: a different search drops the tag-view filter; the same search keeps it
   {
     let url = '';

@@ -143,21 +143,32 @@
   // elements and a stylesheet we own draws the chips as an SVG image in that element's
   // ::after pseudo-element. Nothing for Google to remove, nothing to repair.
   //
-  //   inline: title's parent element  [data-gct-i]::after  (chips right after the title)
-  //   footer: box's visual container  [data-gct-f]::after  (strip along the bottom of tall boxes)
-  //   block:  popup heading           [data-gct-b]::after  (own line under the title)
+  //   inline: title's parent element  [data-gct-i]::after  (soft chips, or colored dots when
+  //           tight, right after the title)
+  //   footer: box's visual container  [data-gct-f]::after  (soft chips along the bottom of tall boxes;
+  //           dots instead when the box is too narrow for whole labels)
+  //   block:  popup heading           [data-gct-b]::after  (solid chips on their own line)
+  //   edge:   title's parent element  [data-gct-e]::after  (single-line box with no room even for
+  //           dots after the title: dots pinned to the right end of the title line)
+  //
+  // Event boxes use "soft" chips: a pill tinted from the event's own color with a colored dot and
+  // the label, so they read the same on any event color. Solid tag-colored chips are kept for the
+  // popup, where there's room and nothing else competes.
 
-  const FOOTER_MIN_HEIGHT = 44; // px; shorter boxes keep chips inline
+  const FOOTER_MIN_HEIGHT = 44; // px; shorter boxes keep chips on the title line
   const FAMILY = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
   const STYLE = {
-    inline: { size: 10.5, h: 15, padX: 6, gap: 3 },
-    footer: { size: 11, h: 16, padX: 6, gap: 3 },
+    inline: { size: 10.5, h: 15, padX: 6, gap: 3, dot: 6, dotGap: 4 },
+    footer: { size: 10.5, h: 15, padX: 6, gap: 3, dot: 6, dotGap: 4 },
     block: { size: 13, h: 22, padX: 10, gap: 6 },
-    edge: { size: 10.5, h: 15, padX: 6, gap: 3 },
+    dots: { h: 15, d: 8, gap: 3 },
+    edge: { h: 15, d: 8, gap: 3 },
+    fdots: { h: 15, d: 8, gap: 3 },
   };
-  //   edge:   title's parent element  [data-gct-e]::after  (single-line box whose title + chips would be
-  //           clipped: chips pinned to the box's right edge, over the end of the title, on its own color)
-  const ATTR = { inline: 'data-gct-i', footer: 'data-gct-f', block: 'data-gct-b', edge: 'data-gct-e' };
+  const SOFT = { inline: true, footer: true };
+  const DOTS = { dots: true, edge: true, fdots: true };
+  const ATTR = { inline: 'data-gct-i', footer: 'data-gct-f', block: 'data-gct-b', dots: 'data-gct-i', edge: 'data-gct-e', fdots: 'data-gct-f' };
+  const ATTRS = [...new Set(Object.values(ATTR))];
   const MARK_SEL = '[data-gct-i], [data-gct-f], [data-gct-b], [data-gct-e], [data-gct-fbg], [data-gct-ebg]';
 
   let chipSheet = null; // <style> we own, in <head>; rules go in via insertRule (no re-parse)
@@ -194,7 +205,7 @@
     rules.clear(); byId.clear(); bgRules.clear(); edgeBgRules.clear(); cssRules.length = 0; ruleSeq = 0;
     if (chipSheet) { chipSheet.remove(); chipSheet = null; }
     for (const el of document.querySelectorAll(MARK_SEL)) {
-      for (const at of [...Object.values(ATTR), 'data-gct-fbg', 'data-gct-ebg']) el.removeAttribute(at);
+      for (const at of [...ATTRS, 'data-gct-fbg', 'data-gct-ebg']) el.removeAttribute(at);
     }
     needFull = true;
   }
@@ -203,65 +214,118 @@
   const graphemes = (t) => (segmenter ? [...segmenter.segment(t)].map((x) => x.segment) : [...t]);
   const xml = (t) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+  /** "rgb(a, b, c)", "rgba(...)" or "#rrggbb" -> [r, g, b] (null if unreadable or transparent). */
+  function rgbOf(c) {
+    if (!c) return null;
+    let m = /^#([0-9a-f]{6})$/i.exec(c);
+    if (m) { const n = parseInt(m[1], 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+    m = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+%?))?/.exec(c);
+    if (!m) return null;
+    if (m[4] !== undefined && parseFloat(m[4]) === 0) return null;
+    return [+m[1], +m[2], +m[3]];
+  }
+  const hex = (rgb) => `#${rgb.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('')}`;
+  const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+  function luminance(rgb) {
+    const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+    return 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]);
+  }
+
+  /** Soft-chip pill and label colors for chips drawn on top of background `bg`. */
+  function softColors(bg) {
+    const rgb = rgbOf(bg) || [255, 255, 255];
+    const L = luminance(rgb);
+    if (L > 0.6) return { pill: hex(mix(rgb, [0, 0, 0], 0.08)), fg: '#3c4043' }; // white page, pale event
+    if (L < 0.04) return { pill: hex(mix(rgb, [255, 255, 255], 0.14)), fg: '#e8eaed' }; // dark page
+    const pill = mix(rgb, [0, 0, 0], 0.24);
+    return { pill: hex(pill), fg: GCT.textColorFor(hex(pill)) };
+  }
+
   /** Lay out chips (wrapping at maxW) and build an SVG. Returns { uri, w, h, boxes }. */
-  function layoutChips(tags, mode, maxW) {
+  function layoutChips(tags, mode, maxW, bg) {
     const st = STYLE[mode];
-    if (measureCtx) measureCtx.font = `500 ${st.size}px ${FAMILY}`;
-    const textW = (t) => (measureCtx ? measureCtx.measureText(t).width : t.length * st.size * 0.6);
     const boxes = [];
-    let x = 0, y = 0, w = 0;
-    for (const t of tags) {
-      let label = t.label;
-      // Ellipsize a single tag that wouldn't fit the box width on its own.
-      if (Number.isFinite(maxW) && textW(label) + st.padX * 2 > maxW) {
-        // Trim whole graphemes so we never split a surrogate pair or a combining mark.
-        const g = graphemes(label);
-        while (g.length > 1 && textW(`${g.join('')}…`) + st.padX * 2 > maxW) g.pop();
-        label = `${g.join('')}…`;
+    let parts;
+    let w = 0, h = st.h;
+    if (DOTS[mode]) {
+      // Colored dots only: no labels, never wraps.
+      let x = 0;
+      parts = tags.map((t) => {
+        const cx = x + st.d / 2;
+        boxes.push({ x, y: 0, w: st.d, tag: t, label: t.label });
+        x += st.d + st.gap;
+        return `<circle cx="${cx + 0.5}" cy="${st.h / 2}" r="${st.d / 2 - 0.5}" fill="${GCT.colorFor(t.key, colors)}" stroke="rgba(0,0,0,0.28)" stroke-width="1"/>`;
+      });
+      w = Math.max(0, x - st.gap) + 1;
+    } else {
+      const soft = !!SOFT[mode];
+      const lead = soft ? st.dot + st.dotGap : 0; // dot before the label
+      if (measureCtx) measureCtx.font = `500 ${st.size}px ${FAMILY}`;
+      const textW = (t) => (measureCtx ? measureCtx.measureText(t).width : t.length * st.size * 0.6);
+      let x = 0, y = 0;
+      for (const t of tags) {
+        let label = t.label;
+        // Ellipsize a single tag that wouldn't fit the box width on its own.
+        if (Number.isFinite(maxW) && textW(label) + lead + st.padX * 2 > maxW) {
+          // Trim whole graphemes so we never split a surrogate pair or a combining mark.
+          const g = graphemes(label);
+          while (g.length > 1 && textW(`${g.join('')}…`) + lead + st.padX * 2 > maxW) g.pop();
+          label = `${g.join('')}…`;
+        }
+        const cw = Math.ceil(textW(label)) + lead + st.padX * 2;
+        // Footer and popup strips wrap to new rows; inline chips stay on one line.
+        if ((mode === 'footer' || mode === 'block') && x > 0 && x + cw > maxW) { x = 0; y += st.h + st.gap; }
+        boxes.push({ x, y, w: cw, tag: t, label });
+        x += cw + st.gap;
+        w = Math.max(w, x - st.gap);
       }
-      const cw = Math.ceil(textW(label)) + st.padX * 2;
-      // Footer and popup strips wrap to new rows; inline chips stay on one line.
-      if ((mode === 'footer' || mode === 'block') && x > 0 && x + cw > maxW) { x = 0; y += st.h + st.gap; }
-      boxes.push({ x, y, w: cw, tag: t, label });
-      x += cw + st.gap;
-      w = Math.max(w, x - st.gap);
+      h = y + st.h;
+      const sc = soft ? softColors(bg) : null;
+      const font = `font-family='${FAMILY.replace(/"/g, '')}' font-size="${st.size}" font-weight="500"`;
+      parts = boxes.map(({ x: bx, y: by, w: bw, tag, label }) => {
+        const color = GCT.colorFor(tag.key, colors);
+        const r = st.h / 2;
+        if (soft) {
+          const cx = bx + st.padX - 1 + st.dot / 2;
+          return `<rect x="${bx}" y="${by}" width="${bw}" height="${st.h}" rx="${r}" fill="${sc.pill}"/>`
+            + `<circle cx="${cx}" cy="${by + st.h / 2}" r="${st.dot / 2}" fill="${color}" stroke="${sc.fg}" stroke-opacity="0.55" stroke-width="1"/>`
+            + `<text x="${bx + st.padX - 1 + lead}" y="${by + st.h / 2}" dy="0.35em" fill="${sc.fg}" ${font}>${xml(label)}</text>`;
+        }
+        const fg = GCT.textColorFor(color);
+        return `<rect x="${bx + 0.5}" y="${by + 0.5}" width="${bw - 1}" height="${st.h - 1}" rx="${r - 0.5}" fill="${color}" stroke="rgba(0,0,0,0.12)"/>`
+          + `<text x="${bx + bw / 2}" y="${by + st.h / 2}" dy="0.35em" text-anchor="middle" fill="${fg}" ${font}>${xml(label)}</text>`;
+      });
     }
-    const h = y + st.h;
-    const parts = boxes.map(({ x: bx, y: by, w: bw, tag, label }) => {
-      const bg = GCT.colorFor(tag.key, colors);
-      const fg = GCT.textColorFor(bg);
-      const r = st.h / 2;
-      return `<rect x="${bx + 0.5}" y="${by + 0.5}" width="${bw - 1}" height="${st.h - 1}" rx="${r - 0.5}" fill="${bg}" stroke="rgba(0,0,0,0.12)"/>`
-        + `<text x="${bx + bw / 2}" y="${by + st.h / 2}" dy="0.35em" text-anchor="middle" fill="${fg}" font-family='${FAMILY.replace(/"/g, '')}' font-size="${st.size}" font-weight="500">${xml(label)}</text>`;
-    });
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${parts.join('')}</svg>`;
     return { uri: `data:image/svg+xml,${encodeURIComponent(svg)}`, w, h, boxes };
   }
 
   /** Ensure a CSS rule exists for this chip set in this mode; returns its id. */
-  function ruleFor(tags, mode, maxW, flush = false) {
+  function ruleFor(tags, mode, maxW, flush = false, bg = '') {
     const sig = tags.map((t) => `${t.label}:${GCT.colorFor(t.key, colors)}`).join('|');
-    const key = `${mode}|${maxW}|${flush}|${sig}`;
+    const key = `${mode}|${maxW}|${flush}|${SOFT[mode] ? bg : ''}|${sig}`;
     let r = rules.get(key);
     if (r) return r.id;
-    return makeRule(tags, mode, maxW, flush, key);
+    return makeRule(tags, mode, maxW, flush, key, bg);
   }
 
-  function chipWidth(tags, mode, maxW) {
-    return layoutChips(tags, mode, maxW).w;
+  function chipWidth(tags, mode, maxW, bg) {
+    return layoutChips(tags, mode, maxW, bg).w;
   }
 
-  function makeRule(tags, mode, maxW, flush, key) {
-    const L = layoutChips(tags, mode, maxW);
+  function makeRule(tags, mode, maxW, flush, key, bg) {
+    const L = layoutChips(tags, mode, maxW, bg);
     const id = String(++ruleSeq);
     const a = ATTR[mode];
     const img = `url("${L.uri}") no-repeat`;
     let css;
-    if (mode === 'inline') {
-      css = `[${a}="${id}"]::after{content:"";display:inline-block;width:${L.w}px;height:${L.h}px;margin-left:${flush ? 0 : 4}px;vertical-align:middle;background:${img};}`;
+    if (mode === 'inline' || mode === 'dots') {
+      css = `[${a}="${id}"]::after{content:"";display:inline-block;width:${L.w}px;height:${L.h}px;margin-left:${flush ? 0 : 5}px;vertical-align:middle;background:${img};}`;
     } else if (mode === 'edge') {
-      css = `[${a}="${id}"]::after{content:"";position:absolute;right:3px;top:50%;margin-top:-${L.h / 2}px;z-index:1;width:${L.w}px;height:${L.h}px;padding-left:6px;pointer-events:none;background:${img} right center;}`;
-    } else if (mode === 'footer') {
+      // No `top`: the box keeps its static position, i.e. the title's own line, so it never
+      // lands on the time line below. Its height is that line's, with the dots centered in it.
+      css = `[${a}="${id}"]::after{content:"";position:absolute;right:3px;z-index:1;width:${L.w}px;height:${L.h}px;height:1lh;padding-left:5px;pointer-events:none;background:${img} right center;}`;
+    } else if (mode === 'footer' || mode === 'fdots') {
       css = `[${a}="${id}"]::after{content:"";position:absolute;left:0;right:0;bottom:0;z-index:1;height:${L.h + 7}px;pointer-events:none;background:${img} 4px 3px;}`;
     } else {
       css = `[${a}="${id}"]::after{content:"";display:block;width:${L.w}px;height:${L.h}px;margin:6px 0 2px;cursor:pointer;background:${img};}`;
@@ -273,7 +337,7 @@
   }
   const byId = new Map(); // "mode:id" -> layout (for popup chip clicks)
 
-  /** Edge chips sit on the bar's own color so they cover the end of the (clipped) title. */
+  /** Edge dots sit on the bar's own color so they cover the end of the (clipped) title. */
   const edgeBgRules = new Map(); // color -> id
   function edgeBgRuleFor(color) {
     let id = edgeBgRules.get(color);
@@ -303,12 +367,12 @@
     for (const m of marked) {
       if (m === el) continue;
       if (scope.matches(ROOT_SEL) && m.closest(HEADING_SEL)) continue;
-      for (const at of Object.values(ATTR)) m.removeAttribute(at);
+      for (const at of ATTRS) m.removeAttribute(at);
       m.removeAttribute('data-gct-fbg');
       m.removeAttribute('data-gct-ebg');
     }
     if (!el) return;
-    for (const at of Object.values(ATTR)) if (at !== attr && el.hasAttribute(at)) el.removeAttribute(at);
+    for (const at of ATTRS) if (at !== attr && el.hasAttribute(at)) el.removeAttribute(at);
     if (el.getAttribute(attr) !== value) el.setAttribute(attr, value);
     for (const [name, v] of [['data-gct-fbg', extra && extra.fbg], ['data-gct-ebg', extra && extra.ebg]]) {
       if (v) { if (el.getAttribute(name) !== v) el.setAttribute(name, v); }
@@ -366,16 +430,22 @@
       const n = findTitle(root);
       const line = n && getComputedStyle(root).position === 'absolute' && (liveRec(n) || GCT.hasTag(n.nodeValue))
         ? lineInfo(root, n) : null;
-      return { footer: false, width: root.offsetWidth, line };
+      // What the title-line chips are drawn on: the event's own fill, else the page.
+      let bg = line && line.bg;
+      if (!bg) { const c = getComputedStyle(root).backgroundColor; bg = rgbOf(c) ? c : pageBg(); }
+      return { footer: false, width: root.offsetWidth, line, bg };
     }
     const cs = getComputedStyle(root);
     // Footer strips need a positioned box with a plain fill; striped (declined/tentative)
     // or patterned boxes keep chips inline rather than getting a mismatched solid bar.
     const footer = cs.position === 'absolute' && (!cs.backgroundImage || cs.backgroundImage === 'none')
       && cs.backgroundColor !== 'rgba(0, 0, 0, 0)';
-    return { footer, width: root.offsetWidth, bg: cs.backgroundColor,
+    const bg = rgbOf(cs.backgroundColor) ? cs.backgroundColor : pageBg();
+    return { footer, width: root.offsetWidth, bg,
       radius: `${cs.borderBottomRightRadius} ${cs.borderBottomLeftRadius}` };
   }
+
+  const isMonthView = () => /\/r\/month(\/|$)/.test(location.pathname);
 
   function decorateRoot(root, seen, geo) {
     const n = findTitle(root);
@@ -384,21 +454,31 @@
       mark(root, null);
     } else {
       const host = geo.footer ? footerHost(root, n) : null;
-      if (host) {
-        const id = ruleFor(rec.tags, 'footer', Math.max(40, Math.floor((geo.width - 8) / 8) * 8));
+      if (isMonthView()) {
+        // Month view is too dense for chips: titles stay clean, tags still drive the filter.
+        mark(root, null);
+      } else if (host) {
+        const maxW = Math.max(40, Math.floor((geo.width - 8) / 8) * 8);
+        // Narrow box (e.g. overlapping events side by side): labels that would be cut to a
+        // letter or two read worse than plain dots, so show dots instead.
+        const cut = layoutChips(rec.tags, 'footer', maxW, geo.bg).boxes.some((b) => b.label !== b.tag.label);
+        const id = cut ? ruleFor(rec.tags, 'fdots', maxW) : ruleFor(rec.tags, 'footer', maxW, false, geo.bg);
         const fbg = bgRuleFor(geo.bg, geo.radius);
         mark(root, host, ATTR.footer, id, { fbg });
       } else {
         // Tag-only title: no gap before the chips. Clamp to the box so one long tag can't spill out.
         const maxW = geo.width ? Math.max(40, Math.floor((geo.width - 8) / 8) * 8) : Infinity;
+        const flush = rec.stripped === '';
         const line = geo.line;
-        const chipsW = line ? chipWidth(rec.tags, 'inline', maxW) : 0;
-        if (line && line.textW + (rec.stripped ? 4 : 0) + chipsW > line.room) {
-          // Would be clipped: pin to the right edge, at most ~60% of the line.
-          const edgeW = Math.max(40, Math.floor((line.room * 0.6) / 8) * 8);
-          mark(root, n.parentElement, ATTR.edge, ruleFor(rec.tags, 'edge', edgeW), { ebg: edgeBgRuleFor(line.bg) });
+        const used = line ? line.textW + (flush ? 0 : 5) : 0;
+        // Labeled chips if they fit after the title, else colored dots, else dots pinned to the
+        // right end of the title line (over the clipped end of a long title).
+        if (!line || used + chipWidth(rec.tags, 'inline', maxW, geo.bg) <= line.room) {
+          mark(root, n.parentElement, ATTR.inline, ruleFor(rec.tags, 'inline', maxW, flush, geo.bg));
+        } else if (used + chipWidth(rec.tags, 'dots', maxW) <= line.room) {
+          mark(root, n.parentElement, ATTR.dots, ruleFor(rec.tags, 'dots', maxW, flush));
         } else {
-          mark(root, n.parentElement, ATTR.inline, ruleFor(rec.tags, 'inline', maxW, rec.stripped === ''));
+          mark(root, n.parentElement, ATTR.edge, ruleFor(rec.tags, 'edge', maxW), { ebg: edgeBgRuleFor(line.bg) });
         }
       }
       for (const t of rec.tags) seen.set(t.key, t.label);

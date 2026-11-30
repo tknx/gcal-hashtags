@@ -18,7 +18,7 @@ Turn #hashtags in Google Calendar event titles into colored tag chips, with filt
 Tag your Google Calendar events by writing hashtags in their titles. "Soccer practice #kids #soccer" displays as "Soccer practice" with two colored tag chips.
 
 FEATURES
-• Tag chips: hashtags are hidden from the displayed title and shown as rounded, colored chips, in day, week, month and schedule views and in the event details popup. Your stored event titles are never changed.
+• Tag chips: hashtags are hidden from the displayed title and shown as compact chips with a dot in each tag's color, in day, week and schedule views and in the event details popup. Where space is tight they become colored dots; month view stays clean. Your stored event titles are never changed.
 • Colors: pick a color for each tag, or let the extension assign a stable automatic color. Colors sync across your browsers.
 • Filter: a small # button lists the tags in view. Check tags to dim or hide every other event, matching any or all of them.
 • Tag views: click a chip in an event's popup to see every event with that tag, across all dates.
